@@ -51,6 +51,8 @@ def getHeadshot(userId):
 
 class RemoveMemberDropdown(discord.ui.Select):
     def __init__(self, *, organization_id:str, members:any):
+        self.organization_id = organization_id
+        self.members = members[0]
         options = []
         __import__('pprint').pprint(members)
         for member in members[0]:
@@ -60,14 +62,17 @@ class RemoveMemberDropdown(discord.ui.Select):
         super().__init__(placeholder='Choose a member', min_values=1, max_values=1, options=options)
 
     async def callback(self, interaction: discord.Interaction):
+        if int(self.values[0]) == interaction.user.id:
+            await interaction.response.send_message("You cannot remove yourself!")
         conn = sqlite3.connect('organizations.db')
         cursor = conn.cursor()
-        self.members.remove(self.value[0])
-        cursor.execute("UPDATE organizations SET members = ? WHERE id = ?", (str(self.members), self.values[0],))
-        organization = cursor.fetchone()
+        __import__('pprint').pprint(self.members)
+        self.members.remove(int(self.values[0]))
+        __import__('pprint').pprint(self.members)
+        cursor.execute("UPDATE organizations SET members = ? WHERE id = ?", (str(self.members), self.organization_id,))
         conn.commit()
         conn.close()
-        await interaction.response.send_message(f"<@{self.value[0]}> has been removed from your organization.")
+        await interaction.response.send_message(f"<@{self.values[0]}> has been removed from your organization.")
 
 class RemoveMember(discord.ui.View):
     def __init__(self, *, organization_id:str, members: any):
@@ -139,7 +144,7 @@ class RemoveOrgMemberButton(discord.ui.Button):
         super().__init__(style=discord.ButtonStyle.gray, emoji="<:Delete:1490666980917641226>")
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_message(view=RemoveMember(organization_id=self.organization_id, members=self.members))
+        await interaction.response.send_message(view=RemoveMember(organization_id=self.organization_id, members=self.members), ephemeral=True)
 
 class ManageOrg(ui.LayoutView):
     def __init__(self, *, members:any, icon:str, organization_id:str, organization_name:str) -> None:
@@ -211,14 +216,14 @@ class Actions(ui.ActionRow):
         output = cursor.fetchone()
         members = literal_eval(output[5]),
         if interaction.user.id != output[4]:
-            await interaction.response.send_message("This action is available only to the faction owner!")
+            await interaction.response.send_message("This action is available only to the organization owner!", ephemeral=True)
             return
         await interaction.response.send_message(view=ManageOrg(
             members=members,
             icon=output[2],
             organization_name=self.organization_name,
             organization_id=self.organization_id
-            ))
+            ), ephemeral=True)
 
 
 
@@ -270,7 +275,7 @@ class Dropdown(discord.ui.Select):
             owner=organization[4],
             members=len(literal_eval(organization[5])),
             icon=organization[2]
-        ))
+        ), allowed_mentions=None)
 
 class DropdownPay(discord.ui.Select):
     def __init__(self, *, organizations:any, beneficiary:str, amount:int, reason:str):
@@ -305,7 +310,7 @@ class DropdownPay(discord.ui.Select):
                 button.disabled=True
                 if self.beneficiary[:2] == "PA":
                     cursor.execute(f"UPDATE accounts SET balance = balance + {self.taxed_Money} WHERE userId = {self.beneficiary[2:]}")
-                    self.cursor2.execute(f"UPDATE organizations SET balance = balance + {self.tax} WHERE id = 'NGO0000000000000000'")
+                    self.cursor2.execute(f"UPDATE organizations SET balance = balance + {self.tax} WHERE id = 'NFO0000000000000000'")
                     self.cursor2.execute(f"UPDATE organizations SET balance = balance - {self.tax + self.taxed_Money} WHERE id = '{self.sender}'")
                     embed = discord.Embed(
                         color=2806898,
@@ -320,7 +325,7 @@ class DropdownPay(discord.ui.Select):
                     )
                     embed.add_field(
                         name="Invoice",
-                        value=f"```\nReason: \"{self.reason}\"\n\n{self.sender} +=({self.taxed_Money})=> {self.beneficiary}\n---\n{self.sender} +=({self.tax})=> NGO0000000000000000\n```",
+                        value=f"```\nReason: \"{self.reason}\"\n\n{self.sender} +=({self.taxed_Money})=> {self.beneficiary}\n---\n{self.sender} +=({self.tax})=> NFO0000000000000000\n```",
                         inline=True,
                     )
                     await interaction.response.send_message(embed=embed)
@@ -333,7 +338,7 @@ class DropdownPay(discord.ui.Select):
                 else:
                     self.cursor2.executescript(f"""
                         UPDATE organizations SET balance = balance + {self.taxed_Money} WHERE id = '{self.beneficiary}';
-                        UPDATE organizations SET balance = balance + {self.tax} WHERE id = 'NGO0000000000000000';
+                        UPDATE organizations SET balance = balance + {self.tax} WHERE id = 'NFO0000000000000000';
                     """)
                     
                     embed = discord.Embed(
@@ -349,7 +354,7 @@ class DropdownPay(discord.ui.Select):
                     )
                     embed.add_field(
                         name="Invoice",
-                        value=f"```\nReason: \"{self.reason}\"\n\n{self.sender} +=({self.taxed_Money})=> {self.beneficiary}\n---\n{self.sender} +=({self.tax})=> NGO0000000000000000\n```",
+                        value=f"```\nReason: \"{self.reason}\"\n\n{self.sender} +=({self.taxed_Money})=> {self.beneficiary}\n---\n{self.sender} +=({self.tax})=> NFO0000000000000000\n```",
                         inline=True,
                     )
                     await interaction.response.send_message(embed=embed)
@@ -359,7 +364,7 @@ class DropdownPay(discord.ui.Select):
                     self.connection2.close()
 
         taxes = {
-            "NGO": 0.05,
+            "NFO": 0.05,
             "FCT": 0.08
         }
         conn = sqlite3.connect('organizations.db')
@@ -369,25 +374,24 @@ class DropdownPay(discord.ui.Select):
         cursor.execute("SELECT balance FROM organizations WHERE id = ?", (self.values[0],))
         senderBal = cursor.fetchone()[0]
         tax = math.ceil(self.amount*taxes[self.values[0][:3]])
-        if self.beneficiary[:3] in ["FCT","NGO"]:
+        if self.beneficiary[:3] in ["FCT","NFO"]:
             cursor.execute(f"SELECT name,icon,balance FROM organizations WHERE id=?",(self.beneficiary,))
             beneficiaryData = cursor.fetchone()
+            embed = discord.Embed(
+                color=15105570,
+                title=f"You are about to pay {self.amount}N$ PBT",
+            )
+            embed.set_author(
+                name="T-Bank warning",
+                icon_url="https://github.com/allthingslinux/tux/blob/3bc35fa89cc43e450f6d4402c9df5ece338e53db/assets/emojis/warn.png?raw=true",
+            )
+            embed.set_footer(
+                text="TIP: Organizations have a lower outgoing tax than PAs",
+            )
             if beneficiaryData:
                 if senderBal >= self.amount:
                     taxed_Money = self.amount - tax
-
-                    embed = discord.Embed(
-                        color=15105570,
-                        title=f"You are about to pay {self.amount}N$ PBT",
-                    )
                     embed.set_thumbnail(url=beneficiaryData[1])
-                    embed.set_author(
-                        name="T-Bank warning",
-                        icon_url="https://github.com/allthingslinux/tux/blob/3bc35fa89cc43e450f6d4402c9df5ece338e53db/assets/emojis/warn.png?raw=true",
-                    )
-                    embed.set_footer(
-                        text="TIP: Organizations have a lower outgoing tax than PAs",
-                    )
                     embed.add_field(
                         name=f"Beneficiary `{self.beneficiary}` ({beneficiaryData[0]}) will receive",
                         value=taxed_Money,
@@ -422,18 +426,6 @@ class DropdownPay(discord.ui.Select):
             if beneficiaryData:
                 if senderBal >= self.amount:
                     taxed_Money = self.amount - tax
-
-                    embed = discord.Embed(
-                        color=15105570,
-                        title=f"You are about to pay {self.amount}N$ PBT",
-                    )
-                    embed.set_author(
-                        name="T-Bank warning",
-                        icon_url="https://github.com/allthingslinux/tux/blob/3bc35fa89cc43e450f6d4402c9df5ece338e53db/assets/emojis/warn.png?raw=true",
-                    )
-                    embed.set_footer(
-                        text="TIP: Organizations have a lower outgoing tax than PAs",
-                    )
                     embed.add_field(
                         name=f"Beneficiary `{self.beneficiary}` ({beneficiaryData[0]}) will receive",
                         value=taxed_Money,
@@ -482,17 +474,17 @@ class Organizations(GroupCog, group_name="organization", group_description="Acco
     )
     @app_commands.guilds(discord.Object(id=server_id))
     @app_commands.describe(name='Max 100 characters')
-    async def createOrg(self, interaction:discord.Interaction, org_type: Literal["FTO", "NGO"], name:str, icon:discord.Attachment):
+    async def createOrg(self, interaction:discord.Interaction, org_type: Literal["FTO", "NFO"], name:str, icon:discord.Attachment):
         pricing = {
-            "FTO": 20000,
-            "NGO": 15000
+            "FTO": 500,
+            "NFO": 300
         }
         await interaction.response.defer(thinking=True, ephemeral=True)
         if len(name) >= 100:
             await interaction.followup.send("The name of the organization is too long!\nYou have used {len(name)} out of 100 characters.")
 
         random_number = ''.join(random.choices(string.digits, k=16))
-        uploaded = await imgbb.upload(icon.url) # TODO: get the imgbb url to post into the db
+        uploaded = await imgbb.upload(icon.url)
 
         warning = discord.Embed(
             color=15844367,
@@ -522,14 +514,12 @@ class Organizations(GroupCog, group_name="organization", group_description="Acco
 
                 cursor2.execute(f"SELECT balance FROM accounts WHERE userId={interaction.user.id}")
                 balance = cursor2.fetchone()[0]
-                __import__('pprint').pprint(balance)
-                __import__('pprint').pprint(pricing[org_type])
                 if balance < pricing[org_type]:
                     await interaction.response.send_message(f"You lack the necessary funds to open an organization. You need {pricing[org_type]-balance} more to create this organization type.")
                     return
 
                 cursor2.execute(f"UPDATE accounts SET balance = balance - {pricing[org_type]} WHERE userId={interaction.user.id}")
-                cursor.execute(f"UPDATE organizations SET balance = balance + {pricing[org_type]} WHERE id='NGO0000000000000000'")
+                cursor.execute(f"UPDATE organizations SET balance = balance + {pricing[org_type]} WHERE id='NFO0000000000000000'")
                 connPa.commit()
                 connPa.close()
 
@@ -559,7 +549,6 @@ class Organizations(GroupCog, group_name="organization", group_description="Acco
                     text="Fraudulent actions will add restrictions to your account!",
                 )
                 await interaction.response.send_message(embed=embed)
-                conn.commit()
                 conn.close()
                 
         await interaction.followup.send("Alert!", embed=warning, view=Buttons())
@@ -604,17 +593,17 @@ class Organizations(GroupCog, group_name="organization", group_description="Acco
         if amount <= 0:
             await interaction.response.send_message("You cannot send null values!", ephemeral=True)
             return
-        await interaction.response.defer(thinking=True)
+        await interaction.response.defer(thinking=True,ephemeral=True)
         conn = sqlite3.connect('organizations.db')
         cursor = conn.cursor()
         cursor.execute(f"SELECT * FROM organizations WHERE owner = {interaction.user.id}")
         output = cursor.fetchall()
         if output != []:
-            await interaction.followup.send(view=DropdownViewPay(organizations=output, beneficiary=beneficiary, amount=amount, reason=reason), ephemeral=True)
+            await interaction.followup.send(view=DropdownViewPay(organizations=output, beneficiary=beneficiary, amount=amount, reason=reason))
         else:
             await interaction.followup.send("You have no organizations!")
 
-        if beneficiary[:3] in ["FCT", "NGO"]:
+        if beneficiary[:3] in ["FCT", "NFO"]:
             conn = sqlite3.connect('personalAccounts.db')
             cursor = conn.cursor()
             conn2 = sqlite3.connect('organizations.db')
@@ -667,10 +656,55 @@ class Organizations(GroupCog, group_name="organization", group_description="Acco
             else:
                 await interaction.response.send_message("Beneficiary does not exist!", ephemeral=True)
 
-
-    # TODO: List of organizations
-    # Payment
+    @command(
+            name="help",
+            description="Help for /organization commands"
+    )
+    @app_commands.guilds(discord.Object(id=server_id))
+    async def helpOrg(self, interaction:discord.Interaction):
+        embed = discord.Embed()
+        embed.set_author(
+            name="T-Bank help",
+        )
+        embed.add_field(
+            name="/organization view",
+            value="View your own or other organizations",
+            inline=False,
+        )
+        embed.add_field(
+            name="/organization open",
+            value="Create your own organization",
+            inline=False,
+        )
+        embed.add_field(
+            name="/organization send",
+            value="Send money to an organization or a PA via an organization you own",
+            inline=False,
+        )
+        await interaction.response.send_message(embed=embed)
     
+    @command(
+        name="list",
+        description="List registered organizations"
+    )
+    @app_commands.guilds(discord.Object(id=server_id))
+    async def list(self, interaction: discord.Interaction):
+        async def get_page(page: int):
+            conn = sqlite3.connect('organizations.db')
+            cursor = conn.cursor()
+            cursor.execute("SELECT name,id FROM organizations;")
+            orgs = cursor.fetchall()
+            emb = discord.Embed(title="List of registered organizations", description="")
+            L = 10
+            offset = (page-1) * L
+            for org in orgs[offset:offset+L]:
+                emb.description += f"- {org[0]} `{org[1]}`\n"
+            emb.set_author(name=f"Requested by {interaction.user}")
+            n = Pagination.compute_total_pages(len(orgs), L)
+            emb.set_footer(text=f"Page {page} from {n}")
+            return emb, n
+
+        await Pagination(interaction, get_page).navegate()
 
 async def setup(bot: commands.Bot):
     await bot.add_cog(Organizations(bot), guild=discord.Object(id=server_id))

@@ -15,6 +15,7 @@ from discord.ext import commands
 from discord.ext.commands import GroupCog
 from discord.app_commands import Group, command
 from dotenv import load_dotenv
+from ast import literal_eval
 from typing import Literal
 
 server_id = int(os.getenv("SERVER_ID"))
@@ -27,7 +28,6 @@ def getGreeting(time):
     current_time = time.strftime('%H:%M:%S')  # Current Time in HH:MM:SS Format
     current_hour = int(time.strftime('%H'))  # Extracting the Hour Part
     current_day = time.strftime('%A')  # Extracting the Hour Part
-    print(f"Current time: {current_time}")  # Display the Current Time
     print(current_day)
 
     if str(current_day) == "Friday":
@@ -56,12 +56,12 @@ def getHeadshot(userId):
         return placeholderImgclass 
 
 class Balance(ui.LayoutView):
-    def __init__(self, *, account:int, roblox_id:int, greeting:str, balance:int, originalInteraction:any) -> None:
+    def __init__(self, *, account:int, roblox_id:int, greeting:str, balance:int, originalInteraction:any, affiliations:str) -> None:
         super().__init__(timeout=None)
         self.thumbnail = ui.Thumbnail(media=getHeadshot(roblox_id))
         self.title = ui.TextDisplay(f"## <:Manage:1490420763264679957> Welcome to T-Bank:tm:, a **CBN** utility.\n{greeting}, **<@{originalInteraction.user.id}>**")
         self.balance= ui.TextDisplay(f"<:Balance:1490435586094403715> `PA{account}` has **{balance}**N$")
-        self.affiliations = ui.TextDisplay(f"Test")
+        self.affiliations = ui.TextDisplay(f"### Affiliations\n{affiliations}")
         self.tip= ui.TextDisplay(f"-# TIP: All command groups have help commands. Lost? Run /account help")
         self.separator = ui.Separator(visible=True)
         self.section = ui.Section(self.title, accessory=self.thumbnail)
@@ -70,6 +70,8 @@ class Balance(ui.LayoutView):
             self.section,
             self.separator,
             self.balance,
+            self.separator,
+            self.affiliations,
             self.separator
         )
         self.add_item(container)
@@ -100,7 +102,7 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
         if output != []:
             await interaction.response.send_message("You already have an account!", ephemeral=True)
         else:
-            cursor.execute(f"INSERT INTO accounts (userId, balance) VALUES (?,?)", (interaction.user.id, 0))
+            cursor.execute(f"INSERT INTO accounts (userId, balance, affiliations) VALUES (?,?,?)", (interaction.user.id, 0, "[]"))
             conn.commit()
             embed = discord.Embed(
                 color=3066993,
@@ -126,10 +128,19 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
     async def viewAccount(self, interaction:discord.Interaction, user:discord.User = None):
         await interaction.response.defer(thinking=True)
         rover_response = await rover.discordToRoblox(discordId=user.id if user else interaction.user.id)
+
         conn = sqlite3.connect('personalAccounts.db')
         cursor = conn.cursor()
+        connOrg = sqlite3.connect('organizations.db')
+        cursorOrg = connOrg.cursor()
+
         cursor.execute(f"SELECT balance FROM accounts WHERE userId={interaction.user.id if user == None else user.id}")
+        cursorOrg.execute(f"SELECT * FROM organizations WHERE members LIKE '%{interaction.user.id if user == None else user.id}%'")
         output = cursor.fetchall()
+        affiliations = cursorOrg.fetchall()
+        orgString = ""
+        for org in affiliations:
+            orgString += f"- {org[0]} `{org[1]}`\n"
         if output == []:
             await interaction.followup.send("This user does not have a personal account yet!", ephemeral=True)
         else:
@@ -138,9 +149,9 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
                     roblox_id=rover_response["robloxId"],
                     greeting=getGreeting(datetime.datetime.now()),
                     balance=output[0][0],
-                    originalInteraction=interaction
-                )
-            )
+                    originalInteraction=interaction,
+                    affiliations=orgString
+                ), allowed_mentions=None)
     
     
     @command(
@@ -163,17 +174,21 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
             async def pay(self,interaction:discord.Interaction, button:discord.ui.Button):
                 button.disabled=True
                 cursor = self.connection1.cursor()
-                if type(self.beneficiary) == int: #only PAs are integers
-                    self.cursor2.execute(f"UPDATE organizations SET balance = balance + {self.tax} WHERE id = 'NGO0000000000000000';")
+                __import__('pprint').pprint(self.beneficiary)
+                __import__('pprint').pprint(type(self.beneficiary))
+                if self.beneficiary.isdigit(): #only PAs are integers
+                    __import__('pprint').pprint("Determined as pa")
+                    self.cursor2.execute(f"UPDATE organizations SET balance = balance + {self.tax} WHERE id = 'NFO0000000000000000';")
                     cursor.executescript(f"""
-                        UPDATE accounts SET balance = balance + {self.taxed_Money} WHERE userId = {interaction.user.id}; 
+                        UPDATE accounts SET balance = balance + {self.taxed_Money} WHERE userId = {self.beneficiary}; 
                         UPDATE accounts SET balance = balance - {self.taxed_Money + self.tax} WHERE userId = {interaction.user.id};
                     """)
                 else:
+                    __import__('pprint').pprint("Determined as fct")
                     cursor.execute(f"UPDATE accounts SET balance = balance - {self.taxed_Money + self.tax} WHERE userId = {interaction.user.id}")
                     self.cursor2.executescript(f"""
                         UPDATE organizations SET balance = balance + {self.taxed_Money} WHERE id = '{self.beneficiary}';
-                        UPDATE organizations SET balance = balance + {self.tax} WHERE id = 'NGO0000000000000000';
+                        UPDATE organizations SET balance = balance + {self.tax} WHERE id = 'NFO0000000000000000';
                     """)
 
                 self.connection2.commit()
@@ -194,7 +209,7 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
                 )
                 embed.add_field(
                     name="Invoice",
-                    value=f"```\nReason: \"{self.reason}\"\n\nPA{interaction.user.id} +=({taxed_Money})=> {self.beneficiary}\n---\nPA{interaction.user.id} +=({tax})=> NGO0000000000000000\n```",
+                    value=f"```\nReason: \"{self.reason}\"\n\nPA{interaction.user.id} +=({taxed_Money})=> {self.beneficiary}\n---\nPA{interaction.user.id} +=({tax})=> NFO0000000000000000\n```",
                     inline=True,
                 )
                 await interaction.response.send_message(embed=embed)
@@ -212,26 +227,25 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
             return
         
         await interaction.response.defer(thinking=True, ephemeral=True)
+        embed = discord.Embed(
+            color=15105570,
+            title=f"You are about to pay {amount}N$ PBT",
+        )
+        embed.set_author(
+            name="T-Bank warning",
+            icon_url="https://github.com/allthingslinux/tux/blob/3bc35fa89cc43e450f6d4402c9df5ece338e53db/assets/emojis/warn.png?raw=true",
+        )
+        embed.set_footer(
+            text="TIP: Organizations have a lower outgoing tax than PAs",
+        )
         tax = math.ceil(amount*0.13)
-        if beneficiary[:3] in ["FCT", "NGO"]:
+        if beneficiary[:3] in ["FCT", "NFO"]:
             cursor2.execute(f"SELECT name,icon,balance FROM organizations WHERE id=?",(beneficiary,))
             beneficiaryData = cursor2.fetchone()
             if beneficiaryData:
                 if senderBal >= amount:
                     taxed_Money = amount - tax
-
-                    embed = discord.Embed(
-                        color=15105570,
-                        title=f"You are about to pay {amount}N$ PBT",
-                    )
                     embed.set_thumbnail(url=beneficiaryData[1])
-                    embed.set_author(
-                        name="T-Bank warning",
-                        icon_url="https://github.com/allthingslinux/tux/blob/3bc35fa89cc43e450f6d4402c9df5ece338e53db/assets/emojis/warn.png?raw=true",
-                    )
-                    embed.set_footer(
-                        text="TIP: Organizations have a lower outgoing tax than PAs",
-                    )
                     embed.add_field(
                         name=f"Beneficiary `{beneficiary}` ({beneficiaryData[0]}) will receive",
                         value=taxed_Money,
@@ -262,20 +276,8 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
             if beneficiaryData:
                 if senderBal >= amount:
                     taxed_Money = amount - tax
-
-                    embed = discord.Embed(
-                        color=15105570,
-                        title=f"You are about to pay {amount}N$ PBT",
-                    )
-                    embed.set_author(
-                        name="T-Bank warning",
-                        icon_url="https://github.com/allthingslinux/tux/blob/3bc35fa89cc43e450f6d4402c9df5ece338e53db/assets/emojis/warn.png?raw=true",
-                    )
-                    embed.set_footer(
-                        text="TIP: Organizations have a lower outgoing tax than PAs",
-                    )
                     embed.add_field(
-                        name=f"Beneficiary `{beneficiary}` ({beneficiaryData[0]}) will receive",
+                        name=f"Beneficiary `{beneficiary}` will receive",
                         value=taxed_Money,
                         inline=True,
                     )
@@ -289,7 +291,7 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
                         connection1=conn,
                         connection2=conn2,
                         cursor2=cursor2,
-                        beneficiary=beneficiary,
+                        beneficiary=beneficiary[2:],
                         taxed_Money=taxed_Money,
                         tax=tax,
                         reason=reason
@@ -302,5 +304,81 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
 
         else:
             await interaction.followup.send("Beneficiary does not exist!", ephemeral=True)
+
+    @command(
+        name="request-affiliation",
+        description="Ask to join an organization"
+    )
+    @app_commands.guilds(discord.Object(id=server_id))
+    async def requestAffiliation(self, interaction:discord.Interaction, organization_id:str, message:str = None):
+        class Acceptbtn(discord.ui.View):
+            def __init__(self, *, timeout=None, organization_id:str, member:str):
+                self.organization_id = organization_id
+                self.member = member 
+                super().__init__(timeout=timeout)
+            @discord.ui.button(label="Accept",style=discord.ButtonStyle.green)
+            async def accept(self,interaction:discord.Interaction, button:discord.ui.Button):
+                conn = sqlite3.connect('organizations.db')
+                cursor = conn.cursor()
+                cursor.execute("SELECT members FROM organizations WHERE id = ?", (self.organization_id,))
+                output = cursor.fetchone()[0]
+                members = literal_eval(output)
+                members.append(self.member)
+                cursor.execute(f"UPDATE organizations SET members = '{members}' WHERE id = ?", (self.organization_id,))
+                conn.commit()
+                conn.close()
+                await interaction.response.send_message("Accepted.")
+
+        connOrg = sqlite3.connect('organizations.db')
+        cursorOrg = connOrg.cursor()
+        await interaction.response.defer(thinking=True)
+        cursorOrg.execute("SELECT owner,name FROM organizations WHERE id = ?", (organization_id,))
+        output = cursorOrg.fetchone()
+        user = interaction.client.get_user(output[0])
+        embed = discord.Embed(
+           color=3066993,
+           title=f"<@{interaction.user.id}> wants to join your organization `{organization_id}` ({output[1]})",
+        )
+        embed.add_field(
+            name="Custom message:",
+            value=message,
+            inline=False,
+        ) 
+        await user.send(embed=embed, view=Acceptbtn(organization_id=organization_id, member=interaction.user.id))
+        await interaction.followup.send("Request sent!", ephemeral=True)
+        connOrg.close()
+    
+    @command(
+            name="helps",
+            description="Help for /account commands"
+    )
+    @app_commands.guilds(discord.Object(id=server_id))
+    async def help(self, interaction:discord.Interaction):
+        embed = discord.Embed()
+        embed.set_author(
+            name="T-Bank help",
+        )
+        embed.add_field(
+            name="/account view",
+            value="View your own or others' accounts",
+            inline=False,
+        )
+        embed.add_field(
+            name="/account open",
+            value="Creates your own personal account",
+            inline=False,
+        )
+        embed.add_field(
+            name="/account send",
+            value="Send money to an organization or a PA via your own account",
+            inline=False,
+        )
+        embed.add_field(
+            name="/account request-affiliation",
+            value="Send a request to join an organization",
+            inline=False,
+        )
+        await interaction.response.send_message(embed=embed)
+
 async def setup(bot: commands.Bot):
     await bot.add_cog(Accounts(bot), guild=discord.Object(id=server_id))
