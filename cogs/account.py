@@ -117,6 +117,9 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
                 text="Fraudulent actions will add restrictions to your account!",
             )
             await interaction.response.send_message(embed=embed)
+            audit = interaction.client.get_channel(1490434752958959657)
+            embed.description = None
+            await audit.send(embed=embed)
 
         conn.close()
     
@@ -177,6 +180,9 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
                 __import__('pprint').pprint(self.beneficiary)
                 __import__('pprint').pprint(type(self.beneficiary))
                 if self.beneficiary.isdigit(): #only PAs are integers
+                    if self.beneficiary == interaction.user.id:
+                        await interaction.response.send_message("You cannot send money to yourself!")
+                        return
                     __import__('pprint').pprint("Determined as pa")
                     self.cursor2.execute(f"UPDATE organizations SET balance = balance + {self.tax} WHERE id = 'NFO0000000000000000';")
                     cursor.executescript(f"""
@@ -184,7 +190,7 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
                         UPDATE accounts SET balance = balance - {self.taxed_Money + self.tax} WHERE userId = {interaction.user.id};
                     """)
                 else:
-                    __import__('pprint').pprint("Determined as fct")
+                    __import__('pprint').pprint("Determined as fto")
                     cursor.execute(f"UPDATE accounts SET balance = balance - {self.taxed_Money + self.tax} WHERE userId = {interaction.user.id}")
                     self.cursor2.executescript(f"""
                         UPDATE organizations SET balance = balance + {self.taxed_Money} WHERE id = '{self.beneficiary}';
@@ -198,7 +204,7 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
 
                 embed = discord.Embed(
                     color=2806898,
-                    title=f"{self.taxed_Money} paid to {self.beneficiary}",
+                    title=f"{self.taxed_Money} paid to PA{self.beneficiary}",
                 )
                 embed.set_author(
                     name="T-Bank audit",
@@ -238,8 +244,8 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
         embed.set_footer(
             text="TIP: Organizations have a lower outgoing tax than PAs",
         )
-        tax = math.ceil(amount*0.13)
-        if beneficiary[:3] in ["FCT", "NFO"]:
+        tax = int(amount*0.13)
+        if beneficiary[:3] in ["FTO", "NFO"]:
             cursor2.execute(f"SELECT name,icon,balance FROM organizations WHERE id=?",(beneficiary,))
             beneficiaryData = cursor2.fetchone()
             if beneficiaryData:
@@ -270,14 +276,22 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
                     await interaction.followup.send("Insufficient funds!", ephemeral=True)
             else:
                 await interaction.followup.send("Beneficiary does not exist!", ephemeral=True)
-        elif beneficiary[:2] == "PA":
-            cursor.execute(f"SELECT balance FROM accounts WHERE userId = {beneficiary[2:]}")
+        elif beneficiary[:2] == "PA" or beneficiary[:2] == "<@":
+            if beneficiary[:2] == "PA":
+                beneficiaryId = beneficiary[2:]
+            else:
+                beneficiaryId = beneficiary[2:][:-1]
+                __import__('pprint').pprint(beneficiaryId)
+
+            if beneficiary == interaction.user.id:
+                await interaction.followup.send("You cannot send money to yourself!")
+            cursor.execute(f"SELECT balance FROM accounts WHERE userId = {beneficiaryId}")
             beneficiaryData = cursor.fetchone()
             if beneficiaryData:
                 if senderBal >= amount:
                     taxed_Money = amount - tax
                     embed.add_field(
-                        name=f"Beneficiary `{beneficiary}` will receive",
+                        name=f"Beneficiary `PA{beneficiaryId}` will receive",
                         value=taxed_Money,
                         inline=True,
                     )
@@ -291,7 +305,7 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
                         connection1=conn,
                         connection2=conn2,
                         cursor2=cursor2,
-                        beneficiary=beneficiary[2:],
+                        beneficiary=beneficiaryId,
                         taxed_Money=taxed_Money,
                         tax=tax,
                         reason=reason
