@@ -426,13 +426,13 @@ class DropdownPay(discord.ui.Select):
                     await interaction.followup.send("Insufficient funds!", ephemeral=True)
             else:
                 await interaction.followup.send("Beneficiary does not exist!", ephemeral=True)
-        elif self.beneficiary[:2] == "PA":
-            __import__('pprint').pprint("PA")
-            if beneficiary[:2] == "PA":
-                beneficiaryId = self.beneficiary[2:]
+        elif self.beneficiary[:2] == "PA" or self.beneficiary[:2] == "<@":
+            if self.beneficiary[:2] == "PA":
+                beneficiaryId = int(self.beneficiary[2:])
             else:
-                beneficiaryId = self.beneficiary[2:][:-1]
+                beneficiaryId = int(self.beneficiary[2:][:-1])
                 __import__('pprint').pprint(beneficiaryId)
+
             cursor2.execute(f"SELECT balance FROM accounts WHERE userId=?",(beneficiaryId,))
             beneficiaryData = cursor2.fetchone()
             if beneficiaryData:
@@ -454,7 +454,7 @@ class DropdownPay(discord.ui.Select):
                         connection2=conn,
                         cursor=cursor2,
                         cursor2=cursor,
-                        beneficiary=self.beneficiary,
+                        beneficiary="PA"+str(beneficiaryId),
                         taxed_Money=taxed_Money,
                         tax=tax,
                         reason=self.reason,
@@ -488,8 +488,8 @@ class Organizations(GroupCog, group_name="organization", group_description="Acco
     @app_commands.describe(name='Max 100 characters')
     async def createOrg(self, interaction:discord.Interaction, org_type: Literal["FTO", "NFO"], name:str, icon:discord.Attachment):
         pricing = {
-            "FTO": 500,
-            "NFO": 300
+            "FTO": 250,
+            "NFO": 100
         }
         await interaction.response.defer(thinking=True, ephemeral=True)
         if len(name) >= 100:
@@ -544,7 +544,7 @@ class Organizations(GroupCog, group_name="organization", group_description="Acco
 	             "owner"	INTEGER,
 	             "members"	TEXT,
 	             "flags"	TEXT,
-	             "highranks"	TEXT,
+	             "highranks"	TEXT
                 );""")
 
                 cursor.execute(f"INSERT INTO organizations (name,id,icon,balance,owner,members,highranks) VALUES (?,?,?,?,?,?,?)", (name, org_type+random_number, uploaded["data"]["url"], 0, interaction.user.id, str([interaction.user.id]), "[]"))

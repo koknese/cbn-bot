@@ -281,7 +281,6 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
                 beneficiaryId = beneficiary[2:]
             else:
                 beneficiaryId = beneficiary[2:][:-1]
-                __import__('pprint').pprint(beneficiaryId)
 
             if beneficiary == interaction.user.id:
                 await interaction.followup.send("You cannot send money to yourself!")
