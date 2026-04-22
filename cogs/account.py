@@ -189,6 +189,7 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
                         UPDATE accounts SET balance = balance + {self.taxed_Money} WHERE userId = {self.beneficiary}; 
                         UPDATE accounts SET balance = balance - {self.taxed_Money + self.tax} WHERE userId = {interaction.user.id};
                     """)
+                    beneficiary = f"PA{beneficiary}"
                 else:
                     __import__('pprint').pprint("Determined as fto")
                     cursor.execute(f"UPDATE accounts SET balance = balance - {self.taxed_Money + self.tax} WHERE userId = {interaction.user.id}")
@@ -204,7 +205,7 @@ class Accounts(GroupCog, group_name="account", group_description="Account manage
 
                 embed = discord.Embed(
                     color=2806898,
-                    title=f"{self.taxed_Money} paid to PA{self.beneficiary}",
+                    title=f"{self.taxed_Money} paid to {self.beneficiary}",
                 )
                 embed.set_author(
                     name="T-Bank audit",
