@@ -312,21 +312,21 @@ class DropdownPay(discord.ui.Select):
                     await interaction.response.send_message("You cannot send money to the same org!")
                     return
 
+                embed = discord.Embed(
+                    color=2806898,
+                    title=f"{self.taxed_Money} paid to {self.beneficiary}",
+                )
+                embed.set_author(
+                    name="T-Bank audit",
+                    icon_url="https://github.com/allthingslinux/tux/blob/3bc35fa89cc43e450f6d4402c9df5ece338e53db/assets/emojis/tux_success.png?raw=true",
+                )
+                embed.set_footer(
+                    text="TIP: Organizations have a lower outgoing tax than PAs",
+                )
                 if self.beneficiary[:2] == "PA":
                     cursor.execute(f"UPDATE accounts SET balance = balance + {self.taxed_Money} WHERE userId = {self.beneficiary[2:]}")
                     self.cursor2.execute(f"UPDATE organizations SET balance = balance + {self.tax} WHERE id = 'NFO0000000000000000'")
                     self.cursor2.execute(f"UPDATE organizations SET balance = balance - {self.tax + self.taxed_Money} WHERE id = '{self.sender}'")
-                    embed = discord.Embed(
-                        color=2806898,
-                        title=f"{self.taxed_Money} paid to {self.beneficiary}",
-                    )
-                    embed.set_author(
-                        name="T-Bank audit",
-                        icon_url="https://github.com/allthingslinux/tux/blob/3bc35fa89cc43e450f6d4402c9df5ece338e53db/assets/emojis/tux_success.png?raw=true",
-                    )
-                    embed.set_footer(
-                        text="TIP: Organizations have a lower outgoing tax than PAs",
-                    )
                     embed.add_field(
                         name="Invoice",
                         value=f"```\nReason: \"{self.reason}\"\n\n{self.sender} +=({self.taxed_Money})=> {self.beneficiary}\n---\n{self.sender} +=({self.tax})=> NFO0000000000000000\n```",
@@ -335,8 +335,6 @@ class DropdownPay(discord.ui.Select):
                     await interaction.response.send_message(embed=embed)
                     audit = interaction.client.get_channel(1490434752958959657)
                     await audit.send(embed=embed)
-                    self.connection2.commit()
-                    self.connection2.close()
                     self.connection.commit()
                     self.connection.close()
                 else:
@@ -345,18 +343,6 @@ class DropdownPay(discord.ui.Select):
                         UPDATE organizations SET balance = balance - {self.taxed_Money + self.tax} WHERE id = '{self.sender}';
                         UPDATE organizations SET balance = balance + {self.tax} WHERE id = 'NFO0000000000000000';
                     """)
-                    
-                    embed = discord.Embed(
-                        color=2806898,
-                        title=f"{self.taxed_Money} paid to {self.beneficiary}",
-                    )
-                    embed.set_author(
-                        name="T-Bank audit",
-                        icon_url="https://github.com/allthingslinux/tux/blob/3bc35fa89cc43e450f6d4402c9df5ece338e53db/assets/emojis/tux_success.png?raw=true",
-                    )
-                    embed.set_footer(
-                        text="TIP: Organizations have a lower outgoing tax than PAs",
-                    )
                     embed.add_field(
                         name="Invoice",
                         value=f"```\nReason: \"{self.reason}\"\n\n{self.sender} +=({self.taxed_Money})=> {self.beneficiary}\n---\n{self.sender} +=({self.tax})=> NFO0000000000000000\n```",
@@ -365,8 +351,8 @@ class DropdownPay(discord.ui.Select):
                     await interaction.response.send_message(embed=embed)
                     audit = interaction.client.get_channel(1490434752958959657)
                     await audit.send(embed=embed)
-                    self.connection2.commit()
-                    self.connection2.close()
+                self.connection2.commit()
+                self.connection2.close()
 
         taxes = {
             "NFO": 0.05,
